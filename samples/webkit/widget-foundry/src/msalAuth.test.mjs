@@ -1,18 +1,12 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 
 import {
-  InteractionRequiredAuthError,
-  type AccountInfo,
-  type AuthenticationResult,
-} from "@azure/msal-browser";
-import {
   FOUNDRY_TOKEN_SCOPES,
   MsalFoundryAuth,
   normalizeMsalSpaConfig,
-  type MsalClientLike,
-} from "./msalAuth.js";
+} from "./msalAuth.mjs";
 
-function assertEqual(actual: unknown, expected: unknown, label: string): void {
+function assertEqual(actual, expected, label) {
   const actualJson = JSON.stringify(actual);
   const expectedJson = JSON.stringify(expected);
   if (actualJson !== expectedJson) {
@@ -20,7 +14,7 @@ function assertEqual(actual: unknown, expected: unknown, label: string): void {
   }
 }
 
-function assertThrows(fn: () => unknown, pattern: RegExp, label: string): void {
+function assertThrows(fn, pattern, label) {
   try {
     fn();
   } catch (error) {
@@ -33,11 +27,7 @@ function assertThrows(fn: () => unknown, pattern: RegExp, label: string): void {
   throw new Error(`${label}: expected error matching ${pattern}`);
 }
 
-async function assertRejects(
-  fn: () => Promise<unknown>,
-  pattern: RegExp,
-  label: string,
-): Promise<void> {
+async function assertRejects(fn, pattern, label) {
   try {
     await fn();
   } catch (error) {
@@ -83,58 +73,70 @@ const fakeAccount = {
   username: "user@contoso.com",
   localAccountId: "local-1",
   name: "Test User",
-} as AccountInfo;
+};
 
-let activeAccount: AccountInfo | null = null;
+let activeAccount = null;
 let silentShouldFail = false;
 
-const fakeClient: MsalClientLike = {
-  async initialize() {},
+class InteractionRequiredAuthError extends Error {}
+
+class FakePublicClientApplication {
+  constructor(config) {
+    assertEqual(config.cache.cacheLocation, "memoryStorage", "tokens stay in memory");
+  }
+  async initialize() {}
   async handleRedirectPromise() {
     return null;
-  },
+  }
   getActiveAccount() {
     return activeAccount;
-  },
+  }
   setActiveAccount(account) {
     activeAccount = account;
-  },
+  }
   getAllAccounts() {
     return activeAccount ? [activeAccount] : [];
-  },
+  }
   async loginPopup(request) {
     assertEqual(request?.scopes, [...FOUNDRY_TOKEN_SCOPES], "loginPopup scopes");
     activeAccount = fakeAccount;
     return {
       account: fakeAccount,
       accessToken: "login-token",
-    } as AuthenticationResult;
-  },
+    };
+  }
   async acquireTokenSilent() {
     if (silentShouldFail) {
-      throw new InteractionRequiredAuthError(
-        "interaction_required",
-        "Interactive sign-in required",
-      );
+      throw new InteractionRequiredAuthError("Interactive sign-in required");
     }
     return {
       account: fakeAccount,
       accessToken: "silent-token",
-    } as AuthenticationResult;
-  },
+    };
+  }
   async acquireTokenPopup() {
     return {
       account: fakeAccount,
       accessToken: "popup-token",
-    } as AuthenticationResult;
-  },
+    };
+  }
   async logoutPopup() {
     activeAccount = null;
-  },
-};
+  }
+}
 
-const auth = new MsalFoundryAuth(() => fakeClient);
+const auth = new MsalFoundryAuth({
+  PublicClientApplication: FakePublicClientApplication,
+  InteractionRequiredAuthError,
+  BrowserCacheLocation: { MemoryStorage: "memoryStorage" },
+});
 const config = { clientId: "00000000-0000-0000-0000-000000000001" };
+
+await assertRejects(
+  () => new MsalFoundryAuth(null).signIn(config, "http://127.0.0.1:5177/"),
+  /Unable to load MSAL/,
+  "missing CDN script is reported during sign-in",
+);
 
 await assertRejects(
   () => auth.acquireAccessToken(config, "http://127.0.0.1:5177/"),

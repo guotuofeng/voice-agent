@@ -7,37 +7,13 @@ const STORAGE_KEYS = {
   authMode: "foundry-voice-widget-foundry-auth-mode",
   msalClientId: "foundry-voice-widget-foundry-msal-client-id",
   msalTenantId: "foundry-voice-widget-foundry-msal-tenant-id",
-} as const;
+};
 
-export type AuthMode = "az-cli" | "msal";
-export type TransportMode = "webrtc" | "websocket";
-export type ProtocolMode = "auto" | "realtime" | "live";
-
-export interface FoundryEndpointConfig {
-  url: string;
-  agentName: string;
-  transport: TransportMode;
-  protocol: ProtocolMode;
-  structuredInputs?: Record<string, unknown>;
-}
-
-export interface FoundryWidgetState {
-  structuredInputs: string;
-  authMode: AuthMode;
-  msalClientId: string;
-  msalTenantId: string;
-}
-
-export interface StorageLike {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
+function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-export function isDirectFoundryUrl(url: string | undefined): boolean {
+export function isDirectFoundryUrl(url) {
   if (!url) {
     return false;
   }
@@ -53,7 +29,7 @@ export function isDirectFoundryUrl(url: string | undefined): boolean {
   }
 }
 
-export function parseFoundryConfigFile(raw: unknown): FoundryEndpointConfig {
+export function parseFoundryConfigFile(raw) {
   if (!isRecord(raw)) {
     throw new Error("config.json must contain a JSON object.");
   }
@@ -100,8 +76,8 @@ export function parseFoundryConfigFile(raw: unknown): FoundryEndpointConfig {
 
 export async function loadFoundryConfigFile(
   configUrl = "./config.json",
-  fetchFn: typeof fetch = fetch,
-): Promise<FoundryEndpointConfig> {
+  fetchFn = fetch,
+) {
   const response = await fetchFn(configUrl, { cache: "no-store" });
   if (response.status === 404) {
     throw new Error(
@@ -113,7 +89,7 @@ export async function loadFoundryConfigFile(
       `Failed to load ${configUrl} (HTTP ${response.status}).`,
     );
   }
-  let raw: unknown;
+  let raw;
   try {
     raw = await response.json();
   } catch {
@@ -122,10 +98,7 @@ export async function loadFoundryConfigFile(
   return parseFoundryConfigFile(raw);
 }
 
-export function validateFoundryConfig(
-  endpoint: FoundryEndpointConfig | null,
-  structuredInputs: string,
-): string | null {
+export function validateFoundryConfig(endpoint, structuredInputs) {
   if (!endpoint) {
     return "Waiting for public/config.json to load.";
   }
@@ -139,7 +112,7 @@ export function validateFoundryConfig(
   const rawInputs = structuredInputs.trim();
   if (rawInputs) {
     try {
-      const parsed: unknown = JSON.parse(rawInputs);
+      const parsed = JSON.parse(rawInputs);
       if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
         return "Structured inputs must be a JSON object.";
       }
@@ -150,11 +123,8 @@ export function validateFoundryConfig(
   return null;
 }
 
-export function loadSavedState(
-  storage: StorageLike | undefined,
-  env: Record<string, string | undefined> = {},
-): FoundryWidgetState {
-  const read = (key: string): string => {
+export function loadSavedState(storage, env = {}) {
+  const read = (key) => {
     try {
       return storage?.getItem(key) ?? "";
     } catch {
@@ -174,14 +144,11 @@ export function loadSavedState(
   };
 }
 
-export function saveState(
-  storage: StorageLike | undefined,
-  state: FoundryWidgetState,
-): void {
+export function saveState(storage, state) {
   if (!storage) {
     return;
   }
-  const write = (key: string, value: string): void => {
+  const write = (key, value) => {
     try {
       storage.setItem(key, value);
     } catch {

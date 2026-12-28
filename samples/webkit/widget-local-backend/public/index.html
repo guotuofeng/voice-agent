@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Foundry Voice Widget with Backend Relay</title>
+    <script
+      defer
+      crossorigin="anonymous"
+      integrity="sha384-5052qLjfk+SE/RO9nmsB2mAhjYyFZWAm67q5YJLLc2owCIjq8/zp+LgCANwt1oIS"
+      src="https://fvw-test-261228-h7fafxgqa2fda9bj.b02.azurefd.net/voice-widget/0.1.0-beta.2/index.js"
+    ></script>
+  </head>
+  <body>
+    <main>
+      <h1>Foundry Voice Widget with Backend Relay</h1>
+      <p>
+        The backend authenticates with Microsoft Foundry and relays WebRTC
+        control messages. Audio travels directly between your browser and
+        Foundry.
+      </p>
+      <p id="status" role="status" aria-live="polite">Ready to start a call.</p>
+    </main>
+    <foundry-voice-chat
+      id="voice-widget"
+      transport="webrtc"
+      variant="full"
+      placement="bottom-right"
+      allow-events="true"
+    ></foundry-voice-chat>
+    <script type="module" src="/client.js"></script>
+  </body>
+</html>

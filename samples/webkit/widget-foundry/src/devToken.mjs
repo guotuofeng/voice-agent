@@ -1,16 +1,16 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-/** Requests a Foundry Entra access token from the local Vite dev/preview middleware (`az login`). */
-export async function fetchDevAccessToken(): Promise<string> {
+/** Requests a Foundry Entra access token from the local Node server (`az login`). */
+export async function fetchDevAccessToken() {
   const response = await fetch("/api/dev-token", {
     method: "POST",
     credentials: "same-origin",
   });
-  let payload: unknown;
+  let payload;
   try {
     payload = await response.json();
   } catch {

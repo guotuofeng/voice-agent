@@ -1,42 +1,15 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 
-import "./styles.css";
-import { fetchDevAccessToken } from "./devToken.js";
+import { fetchDevAccessToken } from "./devToken.mjs";
 import {
   loadFoundryConfigFile,
   loadSavedState,
   saveState,
   validateFoundryConfig,
-  type AuthMode,
-  type FoundryEndpointConfig,
-  type FoundryWidgetState,
-} from "./foundryConfig.js";
-import { MsalFoundryAuth } from "./msalAuth.js";
+} from "./foundryConfig.mjs";
+import { MsalFoundryAuth } from "./msalAuth.mjs";
 
-interface CallConfigPatch {
-  url?: string;
-  agentName?: string;
-  transport?: "webrtc" | "websocket";
-  protocol?: "auto" | "realtime" | "live";
-  accessToken?: string;
-  structuredInputs?: Record<string, unknown>;
-}
-
-interface CallEventDetail {
-  config: { url?: string };
-  setConfig: (patch: CallConfigPatch | Promise<CallConfigPatch>) => void;
-}
-
-interface AgentResolvedEventDetail {
-  protocol: "realtime" | "live";
-  structuredInputs?: Record<string, unknown>;
-  setStructuredInputs: (inputs: Record<string, unknown>) => void;
-}
-
-const DEFAULT_STRUCTURED_INPUTS: Record<
-  "realtime" | "live",
-  Record<string, string>
-> = {
+const DEFAULT_STRUCTURED_INPUTS = {
   realtime: {
     display_name: "",
     user_context: "",
@@ -50,15 +23,12 @@ const DEFAULT_STRUCTURED_INPUTS: Record<
   },
 };
 
-function mergeDefaultStructuredInputs(
-  protocol: "realtime" | "live",
-  detectedInputs?: Record<string, unknown>,
-): Record<string, unknown> {
+function mergeDefaultStructuredInputs(protocol, detectedInputs) {
   const fallback = DEFAULT_STRUCTURED_INPUTS[protocol];
   if (!detectedInputs) {
     return { ...fallback };
   }
-  const merged: Record<string, unknown> = {};
+  const merged = {};
   for (const [key, value] of Object.entries(detectedInputs)) {
     merged[key] =
       value === "" && typeof fallback[key] === "string" && fallback[key] !== ""
@@ -68,83 +38,67 @@ function mergeDefaultStructuredInputs(
   return merged;
 }
 
-interface StatusEventDetail {
-  status: string;
-  ready: boolean;
-  isAudioBlocked: boolean;
-}
-
-interface ErrorEventDetail {
-  code: string;
-  message: string;
-}
-
-interface DisconnectEventDetail {
-  reason: string;
-}
-
-function getElement<T extends HTMLElement>(id: string): T {
+function getElement(id) {
   const el = document.getElementById(id);
   if (!el) {
     throw new Error(`Missing required element #${id}.`);
   }
-  return el as T;
+  return el;
 }
 
-function resolveDefaultRedirectUri(): string {
-  const env = (
-    import.meta as ImportMeta & { env?: Record<string, string | undefined> }
-  ).env;
-  return (
-    env?.VITE_ENTRA_REDIRECT_URI?.trim() ||
-    `${window.location.origin}${window.location.pathname}`
-  );
+async function loadEntraDefaults() {
+  try {
+    const response = await fetch("./api/entra-defaults", { cache: "no-store" });
+    if (response.status === 404) {
+      return {};
+    }
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    return await response.json();
+  } catch (error) {
+    console.error("Unable to load Entra defaults. Enter them manually.", error);
+    return {};
+  }
 }
 
-function parseJsonObject(raw: string): Record<string, unknown> | undefined {
+function parseJsonObject(raw) {
   const trimmed = raw.trim();
   if (!trimmed) {
     return undefined;
   }
-  const parsed: unknown = JSON.parse(trimmed);
+  const parsed = JSON.parse(trimmed);
   if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
-    return parsed as Record<string, unknown>;
+    return parsed;
   }
   return undefined;
 }
 
-const env =
-  (import.meta as ImportMeta & { env?: Record<string, string | undefined> })
-    .env ?? {};
-
-let endpointConfig: FoundryEndpointConfig | null = null;
-let configLoadError: string | null = null;
+let endpointConfig = null;
+let configLoadError = null;
 let lastAutoStructuredInputs = "";
 
-const widget = getElement<HTMLElement>("foundry-widget");
-const configStatus = getElement<HTMLParagraphElement>("config-status");
-const structuredInputsInput = getElement<HTMLTextAreaElement>(
-  "foundry-structured-inputs",
-);
+const widget = getElement("foundry-widget");
+const configStatus = getElement("config-status");
+const structuredInputsInput = getElement("foundry-structured-inputs");
 
-const authModeSelect = getElement<HTMLSelectElement>("auth-mode");
-const azCliNote = getElement<HTMLParagraphElement>("az-cli-note");
-const msalPanel = getElement<HTMLDivElement>("msal-panel");
-const msalClientIdInput = getElement<HTMLInputElement>("msal-client-id");
-const msalTenantIdInput = getElement<HTMLInputElement>("msal-tenant-id");
-const msalSignInButton = getElement<HTMLButtonElement>("msal-signin");
-const msalSignOutButton = getElement<HTMLButtonElement>("msal-signout");
-const msalStatus = getElement<HTMLSpanElement>("msal-status");
-const widgetStatus = getElement<HTMLParagraphElement>("widget-status");
+const authModeSelect = getElement("auth-mode");
+const azCliNote = getElement("az-cli-note");
+const msalPanel = getElement("msal-panel");
+const msalClientIdInput = getElement("msal-client-id");
+const msalTenantIdInput = getElement("msal-tenant-id");
+const msalSignInButton = getElement("msal-signin");
+const msalSignOutButton = getElement("msal-signout");
+const msalStatus = getElement("msal-status");
+const widgetStatus = getElement("widget-status");
 
 const msalAuth = new MsalFoundryAuth();
-const defaultRedirectUri = resolveDefaultRedirectUri();
+const env = await loadEntraDefaults();
+const defaultRedirectUri =
+  env.VITE_ENTRA_REDIRECT_URI?.trim() ||
+  `${window.location.origin}${window.location.pathname}`;
 
-function setOptionalAttribute(
-  element: HTMLElement,
-  name: string,
-  value: string,
-): void {
+function setOptionalAttribute(element, name, value) {
   const trimmed = value.trim();
   if (trimmed) {
     element.setAttribute(name, trimmed);
@@ -153,19 +107,16 @@ function setOptionalAttribute(
   }
 }
 
-function readFormState(): FoundryWidgetState {
+function readFormState() {
   return {
     structuredInputs: structuredInputsInput.value.trim(),
-    authMode:
-      authModeSelect.value === "msal"
-        ? ("msal" satisfies AuthMode)
-        : ("az-cli" satisfies AuthMode),
+    authMode: authModeSelect.value === "msal" ? "msal" : "az-cli",
     msalClientId: msalClientIdInput.value.trim(),
     msalTenantId: msalTenantIdInput.value.trim(),
   };
 }
 
-function applyStateToWidget(state: FoundryWidgetState): void {
+function applyStateToWidget(state) {
   if (endpointConfig) {
     setOptionalAttribute(widget, "url", endpointConfig.url);
     setOptionalAttribute(widget, "agent-name", endpointConfig.agentName);
@@ -194,13 +145,13 @@ function applyStateToWidget(state: FoundryWidgetState): void {
   msalPanel.classList.toggle("hidden", !isMsal);
 }
 
-function syncFromForm(): void {
+function syncFromForm() {
   const state = readFormState();
   saveState(window.localStorage, state);
   applyStateToWidget(state);
 }
 
-async function acquireRawToken(state: FoundryWidgetState): Promise<string> {
+async function acquireRawToken(state) {
   return state.authMode === "msal"
     ? msalAuth.acquireAccessToken(
         {
@@ -278,9 +229,7 @@ msalSignOutButton.addEventListener("click", async () => {
   }
 });
 
-async function acquireFoundryConfig(
-  state: FoundryWidgetState,
-): Promise<CallConfigPatch> {
+async function acquireFoundryConfig(state) {
   await configReady;
   if (configLoadError) {
     throw new Error(configLoadError);
@@ -304,7 +253,7 @@ async function acquireFoundryConfig(
 }
 
 widget.addEventListener("foundry-voice:call", (event) => {
-  const detail = (event as CustomEvent<CallEventDetail>).detail;
+  const { detail } = event;
   const state = readFormState();
   widgetStatus.classList.remove("status-text--error");
   widgetStatus.textContent = `Acquiring Foundry token (${
@@ -314,7 +263,7 @@ widget.addEventListener("foundry-voice:call", (event) => {
 });
 
 widget.addEventListener("foundry-voice:agent-resolved", (event) => {
-  const detail = (event as CustomEvent<AgentResolvedEventDetail>).detail;
+  const { detail } = event;
   const merged = mergeDefaultStructuredInputs(
     detail.protocol,
     detail.structuredInputs,
@@ -331,20 +280,20 @@ widget.addEventListener("foundry-voice:agent-resolved", (event) => {
 });
 
 widget.addEventListener("foundry-voice:status", (event) => {
-  const detail = (event as CustomEvent<StatusEventDetail>).detail;
+  const { detail } = event;
   widgetStatus.classList.remove("status-text--error");
   const suffix = detail.ready ? " (ready)" : "";
   widgetStatus.textContent = `Status: ${detail.status}${suffix}`;
 });
 
 widget.addEventListener("foundry-voice:error", (event) => {
-  const detail = (event as CustomEvent<ErrorEventDetail>).detail;
+  const { detail } = event;
   widgetStatus.classList.add("status-text--error");
   widgetStatus.textContent = `Error (${detail.code}): ${detail.message}`;
 });
 
 widget.addEventListener("foundry-voice:disconnect", (event) => {
-  const detail = (event as CustomEvent<DisconnectEventDetail>).detail;
+  const { detail } = event;
   widgetStatus.classList.remove("status-text--error");
   widgetStatus.textContent = `Disconnected (${detail.reason})`;
 });

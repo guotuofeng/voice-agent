@@ -7,23 +7,22 @@ import {
   parseFoundryConfigFile,
   saveState,
   validateFoundryConfig,
-  type StorageLike,
-} from "./foundryConfig.js";
+} from "./foundryConfig.mjs";
 
-function assertEqual(actual: unknown, expected: unknown, label: string): void {
+function assertEqual(actual, expected, label) {
   if (actual !== expected) {
     throw new Error(`${label}: expected ${String(expected)}, received ${String(actual)}`);
   }
 }
 
-function assertMatch(actual: string | null, pattern: RegExp, label: string): void {
+function assertMatch(actual, pattern, label) {
   if (!actual || !pattern.test(actual)) {
     throw new Error(`${label}: expected ${pattern}, received ${String(actual)}`);
   }
 }
 
-function createMemoryStorage(): StorageLike {
-  const map = new Map<string, string>();
+function createMemoryStorage() {
+  const map = new Map();
   return {
     getItem(key) {
       return map.get(key) ?? null;
