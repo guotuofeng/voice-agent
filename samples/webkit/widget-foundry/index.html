@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Foundry Voice Widget — Direct Foundry CDN Example</title>
+    <script
+      defer
+      crossorigin="anonymous"
+      integrity="sha384-5052qLjfk+SE/RO9nmsB2mAhjYyFZWAm67q5YJLLc2owCIjq8/zp+LgCANwt1oIS"
+      src="https://fvw-test-261228-h7fafxgqa2fda9bj.b02.azurefd.net/voice-widget/0.1.0-beta.2/index.js"
+    ></script>
+  </head>
+  <body>
+    <main class="card">
+      <h1 class="card-title">Foundry Voice Widget — Direct CDN Example</h1>
+      <p class="card-note">
+        Loads <code>&lt;foundry-voice-chat&gt;</code> directly from the Azure
+        Front Door CDN <code>index.js</code> bundle and connects directly to a
+        Microsoft Foundry project endpoint with either Local Azure CLI auth or
+        <code>@azure/msal-browser</code> SPA auth.
+      </p>
+
+      <section class="section">
+        <h2 class="section-title">Foundry Configuration</h2>
+        <p id="config-status" class="status-text">Loading config.json...</p>
+        <div class="field-grid">
+          <label class="field-wide">
+            Structured Inputs Overrides (JSON, optional)
+            <textarea
+              id="foundry-structured-inputs"
+              rows="3"
+              placeholder='{"display_name":"Alex"}'
+            ></textarea>
+          </label>
+        </div>
+        <p class="status-text">
+          When <code>protocol</code> is <code>"auto"</code>, the CDN widget
+          automatically detects the agent's default
+          <code>structured_inputs</code> when a call starts. Any JSON entered
+          here overrides matching keys.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">Authentication</h2>
+        <div class="field-grid">
+          <label class="field-wide">
+            Auth Mode
+            <select id="auth-mode">
+              <option value="az-cli">Local Azure CLI (az login)</option>
+              <option value="msal">Microsoft Entra ID (msal-browser SPA)</option>
+            </select>
+          </label>
+        </div>
+
+        <p id="az-cli-note" class="status-text">
+          Acquires a token for <code>https://ai.azure.com</code> on demand via
+          the local Vite middleware (<code>POST /api/dev-token</code>). Run
+          <code>az login</code> before starting a call.
+        </p>
+
+        <div id="msal-panel" class="field-grid hidden">
+          <label>
+            Entra SPA Client ID
+            <input
+              id="msal-client-id"
+              type="text"
+              placeholder="00000000-0000-0000-0000-000000000000"
+            />
+          </label>
+          <label>
+            Entra Tenant ID (optional)
+            <input
+              id="msal-tenant-id"
+              type="text"
+              placeholder="organizations"
+            />
+          </label>
+          <div class="button-row field-wide">
+            <button id="msal-signin" type="button">
+              Sign in with Microsoft
+            </button>
+            <button id="msal-signout" class="secondary hidden" type="button">
+              Sign out
+            </button>
+            <span id="msal-status" class="status-text">Not signed in</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">Widget Status</h2>
+        <p id="widget-status" class="status-text">Idle</p>
+      </section>
+    </main>
+
+    <foundry-voice-chat
+      id="foundry-widget"
+      transport="webrtc"
+      variant="full"
+      placement="bottom-right"
+      allow-events="true"
+    ></foundry-voice-chat>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
