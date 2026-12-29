@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Foundry Voice Widget - Hosted Relay Example</title>
+    <script
+      defer
+      crossorigin="anonymous"
+      integrity="sha384-Kair9l916qpsWdGcOFgCjtKNqAPy4c4jYVos0QeAql4HBMsrJS56MKHVC7UGpFQP"
+      src="https://fvw-test-261228-h7fafxgqa2fda9bj.b02.azurefd.net/voice-widget/0.1.0-beta.3/index.js"
+    ></script>
+    <style>
+      body {
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        margin: 0;
+        padding: 32px 20px;
+        background: #f5f7fb;
+        color: #1f2937;
+      }
+      .card {
+        max-width: 720px;
+        margin: 0 auto;
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 12px;
+        padding: 24px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 1.35rem;
+      }
+      p {
+        margin: 0 0 16px;
+        line-height: 1.5;
+        color: #4b5563;
+      }
+      .controls {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+      label {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 0.85rem;
+        font-weight: 600;
+      }
+      input,
+      select,
+      textarea {
+        font: inherit;
+        font-weight: 400;
+        padding: 8px 10px;
+        border: 1px solid #d1d5db;
+        border-radius: 8px;
+      }
+      textarea {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.8rem;
+        resize: vertical;
+      }
+      .field-full {
+        grid-column: 1 / -1;
+      }
+      #event-log {
+        background: #111827;
+        color: #e5e7eb;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.8rem;
+        padding: 12px;
+        border-radius: 8px;
+        min-height: 120px;
+        max-height: 240px;
+        overflow-y: auto;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <h1>Foundry Voice Widget - Hosted Relay Example</h1>
+      <p>
+        This page connects <code>&lt;foundry-voice-chat&gt;</code> directly to a
+        hosted voice relay over <strong>WebRTC</strong>. No local relay or
+        browser token is needed.
+      </p>
+
+      <div class="controls">
+        <label>
+          Hosted Relay WebSocket URL
+          <input
+            id="relay-url"
+            type="text"
+            placeholder="wss://&lt;your-relay-endpoint&gt;.azurefd.net/api/voice"
+          />
+        </label>
+        <label>
+          Protocol
+          <select id="relay-protocol">
+            <option value="live" selected>live (GPT Live)</option>
+            <option value="realtime">realtime</option>
+          </select>
+        </label>
+        <label class="field-full">
+          Structured Inputs (JSON, optional)
+          <textarea
+            id="relay-structured-inputs"
+            rows="3"
+            placeholder='{"display_name":"Alex"}'
+          ></textarea>
+        </label>
+      </div>
+
+      <div id="event-log" aria-live="polite">Waiting for widget events...</div>
+    </main>
+
+    <foundry-voice-chat
+      id="voice-widget"
+      protocol="live"
+      transport="webrtc"
+      responses-delegation="true"
+      variant="full"
+      placement="bottom-right"
+      allow-events="true"
+    ></foundry-voice-chat>
+
+    <script>
+      (() => {
+        const widget = document.getElementById("voice-widget");
+        const urlInput = document.getElementById("relay-url");
+        const protocolSelect = document.getElementById("relay-protocol");
+        const structuredInputsEl = document.getElementById("relay-structured-inputs");
+        const logEl = document.getElementById("event-log");
+        const lines = [];
+
+        const realtimeDefaultInputs = JSON.stringify({
+          display_name: "Alex",
+          user_context: "Demo visitor",
+          client_language: "en-US",
+          language_policy: "Respond in English.",
+          greeting_text: "Hello! How can I help you today?",
+        });
+
+        function appendLog(name, detail) {
+          const time = new Date().toISOString().slice(11, 23);
+          const summary = detail ? ` ${JSON.stringify(detail)}` : "";
+          lines.push(`[${time}] ${name}${summary}`);
+          logEl.textContent = lines.slice(-30).join("\n");
+          logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        function syncAttributes() {
+          const url = urlInput.value.trim();
+          const protocol = protocolSelect.value;
+          const structuredInputs = structuredInputsEl.value.trim();
+          if (url) {
+            widget.setAttribute("url", url);
+          } else {
+            widget.removeAttribute("url");
+          }
+          widget.setAttribute("protocol", protocol);
+          if (structuredInputs) {
+            widget.setAttribute("structured-inputs", structuredInputs);
+          } else {
+            widget.removeAttribute("structured-inputs");
+          }
+          appendLog("config", {
+            url: url || null,
+            protocol,
+            structuredInputs: structuredInputs || null,
+          });
+        }
+
+        const queryUrl = new URLSearchParams(window.location.search).get("url")?.trim();
+        const injectedUrl = "__RELAY_URL__";
+        urlInput.value = queryUrl ||
+          (injectedUrl === "__RELAY_" + "URL__" ? "" : injectedUrl) ||
+          widget.getAttribute("url") ||
+          "";
+        if (urlInput.value) {
+          syncAttributes();
+        } else {
+          appendLog("config", {
+            note: "Copy config.example.json to config.json or enter a relay URL above.",
+          });
+        }
+
+        urlInput.addEventListener("change", syncAttributes);
+        structuredInputsEl.addEventListener("change", syncAttributes);
+        protocolSelect.addEventListener("change", () => {
+          if (protocolSelect.value === "realtime" && !structuredInputsEl.value.trim()) {
+            structuredInputsEl.value = realtimeDefaultInputs;
+          } else if (
+            protocolSelect.value === "live" &&
+            structuredInputsEl.value.trim() === realtimeDefaultInputs
+          ) {
+            structuredInputsEl.value = "";
+          }
+          syncAttributes();
+        });
+
+        for (const eventName of [
+          "foundry-voice:call",
+          "foundry-voice:state",
+          "foundry-voice:mode",
+          "foundry-voice:message",
+          "foundry-voice:notice",
+          "foundry-voice:error",
+          "foundry-voice:end",
+        ]) {
+          widget.addEventListener(eventName, (event) => {
+            if (eventName === "foundry-voice:call") lines.length = 0;
+            appendLog(eventName, event.detail);
+          });
+        }
+      })();
+    </script>
+  </body>
+</html>
