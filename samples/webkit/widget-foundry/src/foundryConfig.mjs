@@ -29,21 +29,15 @@ export function isDirectFoundryUrl(url) {
   }
 }
 
-export function parseFoundryConfigFile(raw) {
-  if (!isRecord(raw)) {
-    throw new Error("config.json must contain a JSON object.");
-  }
-  const url = typeof raw.url === "string" ? raw.url.trim() : "";
-  const agentName =
-    typeof raw.agentName === "string" ? raw.agentName.trim() : "";
-  const rawTransport =
-    typeof raw.transport === "string" ? raw.transport.trim() : "webrtc";
-  const rawProtocol =
-    typeof raw.protocol === "string" ? raw.protocol.trim() : "auto";
+export function loadFoundryConfigFromEnv(env = {}) {
+  const url = env.VITE_FOUNDRY_PROJECT_ENDPOINT?.trim() ?? "";
+  const agentName = env.VITE_FOUNDRY_AGENT_NAME?.trim() ?? "";
+  const rawTransport = env.VITE_FOUNDRY_TRANSPORT?.trim() || "webrtc";
+  const rawProtocol = env.VITE_FOUNDRY_PROTOCOL?.trim() || "auto";
 
   if (rawTransport !== "webrtc" && rawTransport !== "websocket") {
     throw new Error(
-      'config.json "transport" must be "webrtc" or "websocket".',
+      'VITE_FOUNDRY_TRANSPORT in .env must be "webrtc" or "websocket".',
     );
   }
   if (
@@ -52,15 +46,27 @@ export function parseFoundryConfigFile(raw) {
     rawProtocol !== "live"
   ) {
     throw new Error(
-      'config.json "protocol" must be "auto", "realtime", or "live".',
+      'VITE_FOUNDRY_PROTOCOL in .env must be "auto", "realtime", or "live".',
     );
   }
 
-  if (
-    raw.structuredInputs !== undefined &&
-    !isRecord(raw.structuredInputs)
-  ) {
-    throw new Error('config.json "structuredInputs" must be a JSON object.');
+  let structuredInputs;
+  const rawStructuredInputs = env.VITE_FOUNDRY_STRUCTURED_INPUTS?.trim() ?? "";
+  if (rawStructuredInputs) {
+    let parsed;
+    try {
+      parsed = JSON.parse(rawStructuredInputs);
+    } catch {
+      throw new Error(
+        "VITE_FOUNDRY_STRUCTURED_INPUTS in .env must be valid JSON.",
+      );
+    }
+    if (!isRecord(parsed)) {
+      throw new Error(
+        "VITE_FOUNDRY_STRUCTURED_INPUTS in .env must be a JSON object.",
+      );
+    }
+    structuredInputs = parsed;
   }
 
   return {
@@ -68,46 +74,20 @@ export function parseFoundryConfigFile(raw) {
     agentName,
     transport: rawTransport,
     protocol: rawProtocol,
-    structuredInputs: isRecord(raw.structuredInputs)
-      ? raw.structuredInputs
-      : undefined,
+    structuredInputs,
   };
-}
-
-export async function loadFoundryConfigFile(
-  configUrl = "./config.json",
-  fetchFn = fetch,
-) {
-  const response = await fetchFn(configUrl, { cache: "no-store" });
-  if (response.status === 404) {
-    throw new Error(
-      "Missing public/config.json. Copy public/config.example.json to public/config.json and set your Foundry endpoint and agentName.",
-    );
-  }
-  if (!response.ok) {
-    throw new Error(
-      `Failed to load ${configUrl} (HTTP ${response.status}).`,
-    );
-  }
-  let raw;
-  try {
-    raw = await response.json();
-  } catch {
-    throw new Error(`${configUrl} is not valid JSON.`);
-  }
-  return parseFoundryConfigFile(raw);
 }
 
 export function validateFoundryConfig(endpoint, structuredInputs) {
   if (!endpoint) {
-    return "Waiting for public/config.json to load.";
+    return "Missing .env configuration. Copy .env.example to .env and set VITE_FOUNDRY_PROJECT_ENDPOINT and VITE_FOUNDRY_AGENT_NAME.";
   }
   const url = endpoint.url.trim();
   if (!url || !isDirectFoundryUrl(url)) {
-    return "Configure a valid Foundry project endpoint in public/config.json (https://<resource>.services.ai.azure.com/api/projects/<project>).";
+    return "Configure a valid Foundry project endpoint in .env (VITE_FOUNDRY_PROJECT_ENDPOINT=https://<resource>.services.ai.azure.com/api/projects/<project>).";
   }
   if (!endpoint.agentName.trim()) {
-    return "Configure a saved Foundry voice agent name in public/config.json.";
+    return "Configure a saved Foundry voice agent name in .env (VITE_FOUNDRY_AGENT_NAME).";
   }
   const rawInputs = structuredInputs.trim();
   if (rawInputs) {

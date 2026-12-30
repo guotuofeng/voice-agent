@@ -14,21 +14,24 @@ Standalone sample showing how to embed `<foundry-voice-chat>` directly from the 
 
 ## Configure Foundry Endpoint
 
-Copy `public\config.example.json` to `public\config.json` (gitignored) and set your Foundry project endpoint, saved voice agent name, transport (`webrtc` or `websocket`), and protocol (`auto`, `realtime`, or `live`):
+Copy `.env.example` to `.env` (gitignored) and set your Foundry project endpoint, saved voice agent name, transport (`webrtc` or `websocket`), and protocol (`auto`, `realtime`, or `live`):
 
-```json
-{
-  "url": "https://<resource>.services.ai.azure.com/api/projects/<project>",
-  "agentName": "my-voice-agent",
-  "transport": "webrtc",
-  "protocol": "auto",
-  "structuredInputs": {}
-}
+```powershell
+cd samples\webkit\widget-foundry
+Copy-Item .env.example .env
 ```
 
-The server serves `public\config.json` at `/config.json`. Reload the page after editing it. When `protocol` is `"auto"`, the widget detects the agent's default `structured_inputs` when starting a call. Any JSON entered in **Structured Inputs Overrides** (or set in `config.json`) overrides matching keys.
+```env
+VITE_FOUNDRY_PROJECT_ENDPOINT=https://<resource>.services.ai.azure.com/api/projects/<project>
+VITE_FOUNDRY_AGENT_NAME=my-voice-agent
+VITE_FOUNDRY_TRANSPORT=webrtc
+VITE_FOUNDRY_PROTOCOL=auto
+VITE_FOUNDRY_STRUCTURED_INPUTS={}
+```
 
-You can optionally pre-populate MSAL defaults in `.env.local`. The `VITE_ENTRA_*` names remain supported so existing local settings still work:
+The server loads `VITE_*` variables from `.env`, `.env.local`, and the process environment (with `process.env` overriding `.env.local`, which overrides `.env`) and exposes them to the page at `/api/config`. Reload the page after editing `.env`. When `VITE_FOUNDRY_PROTOCOL` is `auto`, the widget detects the agent's default `structured_inputs` when starting a call. Any JSON entered in **Structured Inputs Overrides** (or set in `VITE_FOUNDRY_STRUCTURED_INPUTS`) overrides matching keys.
+
+You can also pre-populate MSAL defaults in the same `.env` (or `.env.local`) file:
 
 ```env
 VITE_ENTRA_CLIENT_ID=<spa-client-id>
@@ -50,7 +53,7 @@ Open `http://127.0.0.1:5177/` and allow microphone access.
    - **Local Azure CLI (`az login`)**: Make sure you have run `az login` in your terminal, then click the widget to start a call.
    - **Microsoft Entra ID (`msal-browser` SPA)**: Enter your Entra SPA **Client ID** (and optional **Tenant ID**, default `organizations`), click **Sign in with Microsoft**, then start a call.
 
-For static hosting with Microsoft Entra ID only, serve `index.html` and the app modules and stylesheet under `src\`. Place `config.json` next to `index.html` and register the hosted page URL as an SPA redirect URI. Local Azure CLI sign-in requires `server.mjs`.
+For static hosting with Microsoft Entra ID only, serve `index.html` and the app modules and stylesheet under `src\`, provide your Foundry settings via `/api/config` (or directly on `<foundry-voice-chat>`), and register the hosted page URL as an SPA redirect URI. Local Azure CLI sign-in requires `server.mjs`.
 
 ## Run Tests
 

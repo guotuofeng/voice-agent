@@ -9,17 +9,17 @@ import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { createWidgetRelayServer } from "./server.mjs";
 
-async function startServer(t, relayUrl) {
+async function startServer(t, { envFile, env = {} } = {}) {
   const directory = await mkdtemp(join(tmpdir(), "widget-relay-"));
-  const configPath = join(directory, "config.json");
+  const envPath = join(directory, ".env");
   t.after(async () => {
-    if (relayUrl !== undefined) await unlink(configPath);
+    if (envFile !== undefined) await unlink(envPath);
     await rmdir(directory);
   });
-  if (relayUrl !== undefined) {
-    await writeFile(configPath, JSON.stringify({ relayUrl }));
+  if (envFile !== undefined) {
+    await writeFile(envPath, envFile);
   }
-  const server = createWidgetRelayServer({ configPath });
+  const server = createWidgetRelayServer({ envPath, env });
   await once(server.listen(0, "127.0.0.1"), "listening");
   t.after(() => new Promise((resolve, reject) => {
     server.close((error) => error ? reject(error) : resolve());
@@ -27,9 +27,9 @@ async function startServer(t, relayUrl) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-test("serves the widget with the configured relay URL and no raw config route", async (t) => {
+test("serves the widget with the configured relay URL and no raw env route", async (t) => {
   const relayUrl = "wss://relay.example.test/api/voice?label=<$&>";
-  const url = await startServer(t, ` ${relayUrl} `);
+  const url = await startServer(t, { envFile: `RELAY_URL=" ${relayUrl} "\n` });
   const response = await fetch(`${url}/index.html`);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
@@ -39,12 +39,22 @@ test("serves the widget with the configured relay URL and no raw config route", 
   assert.equal(JSON.parse(injected), relayUrl);
   assert.ok(!injected.includes("<"));
 
-  const config = await fetch(`${url}/config.json`);
-  assert.equal(config.status, 404);
-  await config.text();
+  const envRoute = await fetch(`${url}/.env`);
+  assert.equal(envRoute.status, 404);
+  await envRoute.text();
 });
 
-test("serves the page without a local config file", async (t) => {
+test("prefers process environment RELAY_URL over .env", async (t) => {
+  const url = await startServer(t, {
+    envFile: "RELAY_URL=wss://file.example.test/api/voice\n",
+    env: { RELAY_URL: "wss://env.example.test/api/voice" },
+  });
+  const html = await (await fetch(url)).text();
+  const injected = html.match(/const injectedUrl = (".*");/)[1];
+  assert.equal(JSON.parse(injected), "wss://env.example.test/api/voice");
+});
+
+test("serves the page without a local .env file", async (t) => {
   const url = await startServer(t);
   const response = await fetch(url);
   assert.equal(response.status, 200);

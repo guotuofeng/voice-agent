@@ -2,9 +2,8 @@
 
 import {
   isDirectFoundryUrl,
-  loadFoundryConfigFile,
+  loadFoundryConfigFromEnv,
   loadSavedState,
-  parseFoundryConfigFile,
   saveState,
   validateFoundryConfig,
 } from "./foundryConfig.mjs";
@@ -105,11 +104,13 @@ assertMatch(
   "non-object structured inputs message",
 );
 
-const parsed = parseFoundryConfigFile({
-  url: "https://env-res.services.ai.azure.com/api/projects/env-proj",
-  agentName: "env-agent",
-  transport: "websocket",
-  protocol: "live",
+const parsed = loadFoundryConfigFromEnv({
+  VITE_FOUNDRY_PROJECT_ENDPOINT:
+    "https://env-res.services.ai.azure.com/api/projects/env-proj",
+  VITE_FOUNDRY_AGENT_NAME: "env-agent",
+  VITE_FOUNDRY_TRANSPORT: "websocket",
+  VITE_FOUNDRY_PROTOCOL: "live",
+  VITE_FOUNDRY_STRUCTURED_INPUTS: '{"display_name":"Alex"}',
 });
 assertEqual(
   parsed.url,
@@ -119,22 +120,37 @@ assertEqual(
 assertEqual(parsed.agentName, "env-agent", "parsed agentName");
 assertEqual(parsed.transport, "websocket", "parsed transport");
 assertEqual(parsed.protocol, "live", "parsed protocol");
+assertEqual(parsed.structuredInputs?.display_name, "Alex", "parsed structuredInputs");
 
-const defaultsFromFile = parseFoundryConfigFile({
-  url: "https://env-res.services.ai.azure.com/api/projects/env-proj",
-  agentName: "env-agent",
+const defaultsFromEnv = loadFoundryConfigFromEnv({
+  VITE_FOUNDRY_PROJECT_ENDPOINT:
+    "https://env-res.services.ai.azure.com/api/projects/env-proj",
+  VITE_FOUNDRY_AGENT_NAME: "env-agent",
 });
-assertEqual(defaultsFromFile.transport, "webrtc", "default transport");
-assertEqual(defaultsFromFile.protocol, "auto", "default protocol");
+assertEqual(defaultsFromEnv.transport, "webrtc", "default transport");
+assertEqual(defaultsFromEnv.protocol, "auto", "default protocol");
 
-const missingRes = new Response(null, { status: 404 });
-let missingError = "";
+let invalidTransportError = "";
 try {
-  await loadFoundryConfigFile("./config.json", async () => missingRes);
+  loadFoundryConfigFromEnv({ VITE_FOUNDRY_TRANSPORT: "invalid" });
 } catch (error) {
-  missingError = error instanceof Error ? error.message : String(error);
+  invalidTransportError = error instanceof Error ? error.message : String(error);
 }
-assertMatch(missingError, /config\.example\.json/, "missing config.json hint");
+assertMatch(invalidTransportError, /VITE_FOUNDRY_TRANSPORT/, "invalid transport hint");
+
+let invalidInputsError = "";
+try {
+  loadFoundryConfigFromEnv({ VITE_FOUNDRY_STRUCTURED_INPUTS: "[]" });
+} catch (error) {
+  invalidInputsError = error instanceof Error ? error.message : String(error);
+}
+assertMatch(invalidInputsError, /JSON object/, "invalid structuredInputs hint");
+
+assertMatch(
+  validateFoundryConfig(null, ""),
+  /\.env\.example/,
+  "missing .env hint",
+);
 
 const storage = createMemoryStorage();
 const defaults = loadSavedState(storage, {

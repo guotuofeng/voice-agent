@@ -9,10 +9,10 @@ This example embeds `<foundry-voice-chat>` in a standalone HTML page and connect
 
    ```powershell
    cd samples\webkit\widget-relay
-   Copy-Item config.example.json config.json
+   Copy-Item .env.example .env
    ```
 
-3. Set `relayUrl` in `config.json` to your relay's WebSocket endpoint. The URL is visible to the browser, so do not include credentials. Alternatively, skip the configuration file and enter the URL in the page.
+3. Set `RELAY_URL` in `.env` (gitignored) to your relay's WebSocket endpoint. The URL is visible to the browser, so do not include credentials. You can also set `HOST` and `PORT` in `.env` or via environment variables. Alternatively, skip the `.env` file and enter the URL in the page.
 4. Run `node server.mjs` and open [http://localhost:3000](http://localhost:3000).
 5. Select the protocol supported by your relay (`live` or `realtime`), start a call, and allow microphone access. You can also enter structured inputs for the agent as JSON. The event log resets when you start a new call.
 

@@ -1,7 +1,0 @@
-{
-  "url": "https://<resource>.services.ai.azure.com/api/projects/<project>",
-  "agentName": "my-voice-agent",
-  "transport": "webrtc",
-  "protocol": "auto",
-  "structuredInputs": {}
-}

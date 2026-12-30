@@ -2,7 +2,7 @@
 
 import { fetchDevAccessToken } from "./devToken.mjs";
 import {
-  loadFoundryConfigFile,
+  loadFoundryConfigFromEnv,
   loadSavedState,
   saveState,
   validateFoundryConfig,
@@ -46,9 +46,9 @@ function getElement(id) {
   return el;
 }
 
-async function loadEntraDefaults() {
+async function loadEnvConfig() {
   try {
-    const response = await fetch("./api/entra-defaults", { cache: "no-store" });
+    const response = await fetch("./api/config", { cache: "no-store" });
     if (response.status === 404) {
       return {};
     }
@@ -57,7 +57,7 @@ async function loadEntraDefaults() {
     }
     return await response.json();
   } catch (error) {
-    console.error("Unable to load Entra defaults. Enter them manually.", error);
+    console.error("Unable to load .env configuration from ./api/config.", error);
     return {};
   }
 }
@@ -93,7 +93,7 @@ const msalStatus = getElement("msal-status");
 const widgetStatus = getElement("widget-status");
 
 const msalAuth = new MsalFoundryAuth();
-const env = await loadEntraDefaults();
+const env = await loadEnvConfig();
 const defaultRedirectUri =
   env.VITE_ENTRA_REDIRECT_URI?.trim() ||
   `${window.location.origin}${window.location.pathname}`;
@@ -167,24 +167,26 @@ const initialState = loadSavedState(window.localStorage, env);
 authModeSelect.value = initialState.authMode;
 msalClientIdInput.value = initialState.msalClientId;
 msalTenantIdInput.value = initialState.msalTenantId;
-applyStateToWidget(initialState);
 
-const configReady = loadFoundryConfigFile()
-  .then((loaded) => {
-    endpointConfig = loaded;
-    configLoadError = null;
-    structuredInputsInput.value =
-      loaded.structuredInputs &&
-      Object.keys(loaded.structuredInputs).length > 0
-        ? JSON.stringify(loaded.structuredInputs, null, 2)
-        : "";
-    applyStateToWidget(readFormState());
-  })
-  .catch((error) => {
-    endpointConfig = null;
-    configLoadError = error instanceof Error ? error.message : String(error);
-    applyStateToWidget(readFormState());
-  });
+try {
+  endpointConfig = loadFoundryConfigFromEnv(env);
+  configLoadError = null;
+} catch (error) {
+  endpointConfig = null;
+  configLoadError = error instanceof Error ? error.message : String(error);
+}
+
+if (
+  endpointConfig?.structuredInputs &&
+  Object.keys(endpointConfig.structuredInputs).length > 0
+) {
+  structuredInputsInput.value = JSON.stringify(
+    endpointConfig.structuredInputs,
+    null,
+    2,
+  );
+}
+applyStateToWidget(readFormState());
 
 for (const el of [structuredInputsInput, msalClientIdInput, msalTenantIdInput]) {
   el.addEventListener("input", syncFromForm);
@@ -230,7 +232,6 @@ msalSignOutButton.addEventListener("click", async () => {
 });
 
 async function acquireFoundryConfig(state) {
-  await configReady;
   if (configLoadError) {
     throw new Error(configLoadError);
   }

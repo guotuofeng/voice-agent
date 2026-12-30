@@ -9,7 +9,12 @@ import { parseEnv, promisify } from "node:util";
 const HOST = "127.0.0.1";
 const PORT = 5177;
 const execFileAsync = promisify(execFile);
-const ENTRA_DEFAULTS = [
+const CLIENT_ENV_KEYS = [
+  "VITE_FOUNDRY_PROJECT_ENDPOINT",
+  "VITE_FOUNDRY_AGENT_NAME",
+  "VITE_FOUNDRY_TRANSPORT",
+  "VITE_FOUNDRY_PROTOCOL",
+  "VITE_FOUNDRY_STRUCTURED_INPUTS",
   "VITE_ENTRA_CLIENT_ID",
   "VITE_ENTRA_TENANT_ID",
   "VITE_ENTRA_REDIRECT_URI",
@@ -22,8 +27,6 @@ const FILES = new Map([
   ["/src/devToken.mjs", "src/devToken.mjs"],
   ["/src/foundryConfig.mjs", "src/foundryConfig.mjs"],
   ["/src/msalAuth.mjs", "src/msalAuth.mjs"],
-  ["/config.json", "public/config.json"],
-  ["/config.example.json", "public/config.example.json"],
 ]);
 const CONTENT_TYPES = {
   css: "text/css",
@@ -76,21 +79,41 @@ async function acquireAzureCliToken() {
   };
 }
 
-async function readEntraDefaults() {
-  let localEnv = {};
+async function readOptionalEnvFile(fileUrl) {
   try {
-    localEnv = parseEnv(await readFile(new URL(".env.local", import.meta.url), "utf8"));
+    return parseEnv(await readFile(fileUrl, "utf8"));
   } catch (error) {
     if (error.code !== "ENOENT") {
       throw error;
     }
+    return {};
   }
+}
+
+async function readClientEnv(envDir, env) {
+  const baseDir =
+    envDir instanceof URL
+      ? envDir
+      : pathToFileURL(
+          envDir.endsWith("/") || envDir.endsWith("\\") ? envDir : `${envDir}/`,
+        );
+  const [dotEnv, localEnv] = await Promise.all([
+    readOptionalEnvFile(new URL(".env", baseDir)),
+    readOptionalEnvFile(new URL(".env.local", baseDir)),
+  ]);
   return Object.fromEntries(
-    ENTRA_DEFAULTS.map((key) => [key, process.env[key] ?? localEnv[key]]),
+    CLIENT_ENV_KEYS.map((key) => [
+      key,
+      env[key] ?? localEnv[key] ?? dotEnv[key],
+    ]),
   );
 }
 
-export function createWidgetServer({ getToken = acquireAzureCliToken } = {}) {
+export function createWidgetServer({
+  getToken = acquireAzureCliToken,
+  envDir = new URL(".", import.meta.url),
+  env = process.env,
+} = {}) {
   return createServer(async (req, res) => {
     const host = req.headers.host?.toLowerCase();
     const port = req.socket.localPort;
@@ -141,12 +164,12 @@ export function createWidgetServer({ getToken = acquireAzureCliToken } = {}) {
       sendJson(res, 405, { error: "Use GET or HEAD." }, { Allow: "GET, HEAD" });
       return;
     }
-    if (pathname === "/api/entra-defaults") {
+    if (pathname === "/api/config") {
       try {
-        sendJson(res, 200, await readEntraDefaults());
+        sendJson(res, 200, await readClientEnv(envDir, env));
       } catch (error) {
-        console.error(`Failed to read Entra defaults: ${error.code ?? error.name}`);
-        sendJson(res, 500, { error: "Unable to read local Entra defaults." });
+        console.error(`Failed to read .env configuration: ${error.code ?? error.name}`);
+        sendJson(res, 500, { error: "Unable to read local .env configuration." });
       }
       return;
     }
@@ -164,10 +187,6 @@ export function createWidgetServer({ getToken = acquireAzureCliToken } = {}) {
         req.method === "HEAD" ? undefined : content,
       );
     } catch (error) {
-      if (error.code === "ENOENT" && file === "public/config.json") {
-        sendJson(res, 404, { error: "Copy public/config.example.json to public/config.json." });
-        return;
-      }
       console.error(`Failed to serve ${file}: ${error.code ?? error.name}`);
       sendJson(res, 500, { error: "Unable to read sample file." });
     }

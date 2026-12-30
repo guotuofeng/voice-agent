@@ -3,24 +3,20 @@
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
+import { parseEnv } from "node:util";
 
-async function readRelayUrl(configPath) {
-  let config;
+async function readDotEnv(envPath = new URL(".env", import.meta.url)) {
   try {
-    config = await readFile(configPath, "utf8");
+    return parseEnv(await readFile(envPath, "utf8"));
   } catch (error) {
-    if (error.code === "ENOENT") return "";
+    if (error.code === "ENOENT") return {};
     throw error;
   }
-  const { relayUrl } = JSON.parse(config);
-  if (typeof relayUrl !== "string") {
-    throw new Error("config.json must contain a relayUrl string.");
-  }
-  return relayUrl.trim();
 }
 
 export function createWidgetRelayServer({
-  configPath = new URL("config.json", import.meta.url),
+  envPath = new URL(".env", import.meta.url),
+  env = process.env,
 } = {}) {
   return createServer(async (req, res) => {
     const pathname = req.url.split("?")[0];
@@ -33,10 +29,11 @@ export function createWidgetRelayServer({
     }
 
     try {
-      const [html, relayUrl] = await Promise.all([
+      const [html, dotEnv] = await Promise.all([
         readFile(new URL("index.html", import.meta.url), "utf8"),
-        readRelayUrl(configPath),
+        readDotEnv(envPath),
       ]);
+      const relayUrl = (env.RELAY_URL || dotEnv.RELAY_URL || "").trim();
       const safeJson = JSON.stringify(relayUrl).replaceAll("<", "\\u003c");
       const page = html.replace('"__RELAY_URL__"', () => safeJson);
       res.writeHead(200, {
@@ -53,8 +50,9 @@ export function createWidgetRelayServer({
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  const host = process.env.HOST || "localhost";
-  const port = Number(process.env.PORT || 3000);
+  const dotEnv = await readDotEnv();
+  const host = process.env.HOST || dotEnv.HOST || "localhost";
+  const port = Number(process.env.PORT || dotEnv.PORT || 3000);
   const server = createWidgetRelayServer();
   server.on("error", (error) => {
     console.error(`Relay example server failed: ${error.message}`);
